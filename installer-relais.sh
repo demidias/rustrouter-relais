@@ -9,8 +9,8 @@
 set -euo pipefail
 
 # Remplis à la publication : adresse du programme et son empreinte.
-URL_PROGRAMME="${RUSTROUTER_RELAIS_URL:-https://raw.githubusercontent.com/demidias/rustrouter-relais/main/0.6.2/rustrouter-relais-0.6.2-x86_64-linux.tar.gz}"
-SHA256="${RUSTROUTER_RELAIS_SHA256:-f2b47a09e2a0583de5257da81dfa494c8a0c0f25c52c7291edc0dc9e1c24f58a}"
+URL_PROGRAMME="${RUSTROUTER_RELAIS_URL:-https://raw.githubusercontent.com/demidias/rustrouter-relais/main/0.7.0/rustrouter-relais-0.7.0-x86_64-linux.tar.gz}"
+SHA256="${RUSTROUTER_RELAIS_SHA256:-247b3086ba58be7b9bc7967910e49bc8ae460938f482c1ac6c423f8badce53b5}"
 
 NOM=rustrouter-relais
 PROGRAMME=/usr/local/bin/$NOM
@@ -22,6 +22,8 @@ ok() { printf '✓ %s\n' "$*"; }
 attention() { printf '! %s\n' "$*"; }
 erreur() { printf '✗ %s\n' "$*" >&2; exit 1; }
 
+# Tout est dans une fonction : un téléchargement coupé n'exécute rien.
+principal() {
 domaine='' proprietaire='' ecoute='0.0.0.0:443' fichier='' unite='' annuaire='' autorite='' retrait=non
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -167,3 +169,6 @@ else
   attention "Détail : journalctl -u $NOM -n 30"
 fi
 exit 1
+}
+
+principal "$@"
