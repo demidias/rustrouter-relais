@@ -10,8 +10,8 @@
 set -euo pipefail
 
 # Remplis à la publication : adresse du programme et son empreinte.
-URL_PROGRAMME="${RUSTROUTER_RELAIS_URL:-https://raw.githubusercontent.com/demidias/rustrouter-relais/main/0.7.3/rustrouter-relais-0.7.3-x86_64-linux.tar.gz}"
-SHA256="${RUSTROUTER_RELAIS_SHA256:-c59452f5206d3895db662e846fe2f3f26c7de67656620cfd350c45a6425fcfab}"
+URL_PROGRAMME="${RUSTROUTER_RELAIS_URL:-https://raw.githubusercontent.com/demidias/rustrouter-relais/main/0.7.4/rustrouter-relais-0.7.4-x86_64-linux.tar.gz}"
+SHA256="${RUSTROUTER_RELAIS_SHA256:-74bb5241a20fda6cab73bbea8b8ee8d4fb20f92aa3ab0c5b948b2bb793e647a5}"
 
 NOM=rustrouter-relais
 PROGRAMME=/usr/local/bin/$NOM
