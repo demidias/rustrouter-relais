@@ -6,17 +6,20 @@
 #   … | sudo bash -s -- --desinstaller
 #
 # Relancée, elle met le relais à jour sans toucher à ses accès ni à son certificat.
+# --mise-a-jour-auto : versions signées installées chaque nuit ; --sans-mise-a-jour-auto l'arrête.
 set -euo pipefail
 
 # Remplis à la publication : adresse du programme et son empreinte.
-URL_PROGRAMME="${RUSTROUTER_RELAIS_URL:-https://raw.githubusercontent.com/demidias/rustrouter-relais/main/0.7.0/rustrouter-relais-0.7.0-x86_64-linux.tar.gz}"
-SHA256="${RUSTROUTER_RELAIS_SHA256:-247b3086ba58be7b9bc7967910e49bc8ae460938f482c1ac6c423f8badce53b5}"
+URL_PROGRAMME="${RUSTROUTER_RELAIS_URL:-https://raw.githubusercontent.com/demidias/rustrouter-relais/main/0.7.3/rustrouter-relais-0.7.3-x86_64-linux.tar.gz}"
+SHA256="${RUSTROUTER_RELAIS_SHA256:-c59452f5206d3895db662e846fe2f3f26c7de67656620cfd350c45a6425fcfab}"
 
 NOM=rustrouter-relais
 PROGRAMME=/usr/local/bin/$NOM
 REGLAGES=/etc/$NOM.env
 UNITE=/etc/systemd/system/$NOM.service
 DONNEES=/var/lib/$NOM
+OUTILS=/usr/local/lib/$NOM
+MAJ=/etc/systemd/system/$NOM-maj
 
 ok() { printf '✓ %s\n' "$*"; }
 attention() { printf '! %s\n' "$*"; }
@@ -24,7 +27,7 @@ erreur() { printf '✗ %s\n' "$*" >&2; exit 1; }
 
 # Tout est dans une fonction : un téléchargement coupé n'exécute rien.
 principal() {
-domaine='' proprietaire='' ecoute='0.0.0.0:443' fichier='' unite='' annuaire='' autorite='' retrait=non
+domaine='' proprietaire='' ecoute='0.0.0.0:443' fichier='' unite='' annuaire='' autorite='' retrait=non maj=inchangee
 while [ $# -gt 0 ]; do
   case "$1" in
     --domaine) domaine="${2:?}"; shift 2 ;;
@@ -36,6 +39,8 @@ while [ $# -gt 0 ]; do
     # Autre autorité que Let's Encrypt.
     --annuaire) annuaire="${2:?}"; shift 2 ;;
     --autorite) autorite="${2:?}"; shift 2 ;;
+    --mise-a-jour-auto) maj=oui; shift ;;
+    --sans-mise-a-jour-auto) maj=non; shift ;;
     --desinstaller) retrait=oui; shift ;;
     *) erreur "option inconnue : $1" ;;
   esac
@@ -45,8 +50,9 @@ done
 [ -d /run/systemd/system ] || erreur "ce serveur n'utilise pas systemd : installation impossible ici"
 
 if [ "$retrait" = oui ]; then
-  systemctl disable --now $NOM 2>/dev/null || true
-  rm -f "$PROGRAMME" "$REGLAGES" "$UNITE"
+  systemctl disable --now $NOM-maj.timer $NOM 2>/dev/null || true
+  rm -f "$PROGRAMME" "$REGLAGES" "$UNITE" "$MAJ.service" "$MAJ.timer"
+  rm -rf "$OUTILS" "$DONNEES-maj"
   systemctl daemon-reload
   ok "Relais désinstallé"
   attention "Accès et certificat gardés dans $DONNEES : supprimez ce dossier s'ils ne servent plus"
@@ -79,6 +85,7 @@ trap 'rm -rf "$travail"' EXIT
 if [ -n "$fichier" ]; then
   cp "$fichier" "$travail/$NOM"
   cp "${unite:?--unite attendu avec --programme}" "$travail/$NOM.service"
+  for f in mettre-a-jour.sh $NOM-maj.service $NOM-maj.timer; do cp "$(dirname "$unite")/$f" "$travail/"; done
 else
   [[ "$URL_PROGRAMME" == https://* && "$SHA256" =~ ^[0-9a-f]{64}$ ]] \
     || erreur "cet installeur n'a pas été publié : adresse du programme absente"
@@ -86,7 +93,7 @@ else
     || erreur "téléchargement impossible : $URL_PROGRAMME"
   echo "$SHA256  $travail/relais.tar.gz" | sha256sum -c --status \
     || erreur "le fichier téléchargé n'est pas celui attendu : rien n'a été installé"
-  tar -C "$travail" -xzf "$travail/relais.tar.gz" $NOM $NOM.service
+  tar -C "$travail" --no-same-owner -xzf "$travail/relais.tar.gz"
 fi
 chmod 0755 "$travail/$NOM"
 version="$("$travail/$NOM" --version)" || erreur "le programme ne démarre pas sur ce serveur"
@@ -101,6 +108,11 @@ install -m 0644 "$travail/env" "$REGLAGES"
 install -m 0644 "$travail/$NOM.service" "$UNITE"
 install -m 0755 "$travail/$NOM" "$PROGRAMME.nouveau"
 mv -f "$PROGRAMME.nouveau" "$PROGRAMME"
+install -d -m 0755 "$OUTILS"
+install -m 0755 "$travail/mettre-a-jour.sh" "$OUTILS/mettre-a-jour.sh.nouveau"
+mv -f "$OUTILS/mettre-a-jour.sh.nouveau" "$OUTILS/mettre-a-jour.sh"
+install -m 0644 "$travail/$NOM-maj.service" "$MAJ.service"
+install -m 0644 "$travail/$NOM-maj.timer" "$MAJ.timer"
 ok "Relais installé ($version)"
 
 parefeu=''
@@ -147,6 +159,10 @@ fi
 systemctl daemon-reload
 systemctl enable $NOM > /dev/null 2>&1
 systemctl restart $NOM
+case "$maj" in
+  oui) systemctl enable --now $NOM-maj.timer > /dev/null 2>&1; ok "Mise à jour automatique activée, chaque nuit" ;;
+  non) systemctl disable --now $NOM-maj.timer > /dev/null 2>&1 || true; ok "Mise à jour automatique arrêtée" ;;
+esac
 verif=(curl -fsS -o /dev/null --max-time 5 --noproxy '*' --resolve "$domaine:$port:127.0.0.1")
 [ -z "$autorite" ] || verif+=(--insecure)
 # Nom absent ou menant ailleurs : le certificat ne viendra pas, inutile d'attendre longtemps.
